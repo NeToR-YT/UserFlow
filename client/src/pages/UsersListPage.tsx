@@ -1,38 +1,27 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SearchBar from '../components/SearchBar';
 import UserTable from '../components/UserTable';
 import Pagination from '../components/Pagination';
 import ConfirmDialog from '../components/ConfirmDialog';
-import { getUsers, deleteUser } from '../api/usersApi';
-import type { User, PaginationMeta, ApiError } from '../types/user';
+import { useUsers } from '../hooks/useUsers';
+import type { User, ApiError } from '../types/user';
 
 const UsersListPage: React.FC = () => {
   const navigate = useNavigate();
+  const {
+    state: { data, ui, status },
+    fetchUsers,
+    deleteUser,
+    setSearch,
+    setSort,
+    setPage,
+    setLimit,
+  } = useUsers();
 
-  // State
-  const [users, setUsers] = useState<User[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({
-    page: 1,
-    limit: 10,
-    total: 0,
-    totalPages: 0,
-  });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  // Query params
-  const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState('createdAt');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
-
-  // Delete confirmation
+  // Local state for delete confirmation and toast (Local UI state is kept local per requirement)
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
-
-  // Toast
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error') => {
@@ -40,38 +29,20 @@ const UsersListPage: React.FC = () => {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await getUsers({ page, limit, search, sortBy, sortOrder });
-      setUsers(response.data);
-      setMeta(response.meta);
-    } catch (err) {
-      const apiErr = err as ApiError;
-      setError(apiErr.message || 'Failed to load users');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, limit, search, sortBy, sortOrder]);
-
   useEffect(() => {
     fetchUsers();
-  }, [fetchUsers]);
+  }, [fetchUsers]); // fetchUsers is memoized and changes when query params change
 
   const handleSearch = (value: string) => {
     setSearch(value);
-    setPage(1); // Reset to first page on search
   };
 
   const handleSort = (column: string) => {
-    if (sortBy === column) {
-      setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    if (ui.sortBy === column) {
+      setSort(column, ui.sortOrder === 'asc' ? 'desc' : 'asc');
     } else {
-      setSortBy(column);
-      setSortOrder('asc');
+      setSort(column, 'asc');
     }
-    setPage(1);
   };
 
   const handlePageChange = (newPage: number) => {
@@ -80,7 +51,6 @@ const UsersListPage: React.FC = () => {
 
   const handleLimitChange = (newLimit: number) => {
     setLimit(newLimit);
-    setPage(1);
   };
 
   const handleEdit = (user: User) => {
@@ -98,7 +68,6 @@ const UsersListPage: React.FC = () => {
       await deleteUser(deleteTarget.id);
       showToast(`${deleteTarget.firstName} ${deleteTarget.lastName} has been deleted.`, 'success');
       setDeleteTarget(null);
-      fetchUsers();
     } catch (err) {
       const apiErr = err as ApiError;
       showToast(apiErr.message || 'Failed to delete user', 'error');
@@ -154,16 +123,16 @@ const UsersListPage: React.FC = () => {
 
       {/* Search & Filters */}
       <div className="users-page__toolbar">
-        <SearchBar value={search} onChange={handleSearch} />
+        <SearchBar value={ui.search} onChange={handleSearch} />
         <div className="users-page__meta">
-          {!loading && <span className="users-page__count">{meta.total} users total</span>}
+          {!status.isLoading && <span className="users-page__count">{data.meta.total} users total</span>}
         </div>
       </div>
 
       {/* Error State */}
-      {error && (
+      {status.error && (
         <div className="users-page__error">
-          <p>{error}</p>
+          <p>{status.error}</p>
           <button className="btn btn--ghost" onClick={fetchUsers}>
             Try Again
           </button>
@@ -173,10 +142,10 @@ const UsersListPage: React.FC = () => {
       {/* Table */}
       <div className="users-page__table-card">
         <UserTable
-          users={users}
-          loading={loading}
-          sortBy={sortBy}
-          sortOrder={sortOrder}
+          users={data.users}
+          loading={status.isLoading}
+          sortBy={ui.sortBy}
+          sortOrder={ui.sortOrder}
           onSort={handleSort}
           onEdit={handleEdit}
           onDelete={handleDeleteClick}
@@ -184,9 +153,9 @@ const UsersListPage: React.FC = () => {
       </div>
 
       {/* Pagination */}
-      {!loading && meta.totalPages > 0 && (
+      {!status.isLoading && data.meta.totalPages > 0 && (
         <Pagination
-          meta={meta}
+          meta={data.meta}
           onPageChange={handlePageChange}
           onLimitChange={handleLimitChange}
         />

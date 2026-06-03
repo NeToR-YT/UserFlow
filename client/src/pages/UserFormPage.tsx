@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import UserForm from '../components/UserForm';
-import { getUserById, createUser, updateUser } from '../api/usersApi';
+import { useUsers } from '../hooks/useUsers';
 import type { CreateUserDTO, UpdateUserDTO, ApiError } from '../types/user';
 
 const UserFormPage: React.FC = () => {
@@ -9,34 +9,31 @@ const UserFormPage: React.FC = () => {
   const navigate = useNavigate();
   const isEdit = !!id;
 
+  const { state, loadUser, createUser, updateUser } = useUsers();
+  
   const [initialData, setInitialData] = useState<CreateUserDTO | undefined>(undefined);
-  const [loading, setLoading] = useState(isEdit);
   const [serverError, setServerError] = useState<ApiError | null>(null);
-  const [pageError, setPageError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isEdit && id) {
-      setLoading(true);
-      getUserById(Number(id))
-        .then((user) => {
-          setInitialData({
-            firstName: user.firstName,
-            lastName: user.lastName,
-            email: user.email,
-            phone: user.phone || '',
-            role: user.role,
-            department: user.department || '',
-            isActive: user.isActive,
-          });
-        })
-        .catch((err: ApiError) => {
-          setPageError(err.message || 'Failed to load user');
-        })
-        .finally(() => {
-          setLoading(false);
-        });
+      loadUser(Number(id));
     }
-  }, [id, isEdit]);
+  }, [id, isEdit, loadUser]);
+
+  useEffect(() => {
+    if (isEdit && state.data.selectedUser) {
+      const user = state.data.selectedUser;
+      setInitialData({
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        phone: user.phone || '',
+        role: user.role,
+        department: user.department || '',
+        isActive: user.isActive,
+      });
+    }
+  }, [isEdit, state.data.selectedUser]);
 
   const handleSubmit = async (data: CreateUserDTO | UpdateUserDTO) => {
     setServerError(null);
@@ -56,7 +53,7 @@ const UserFormPage: React.FC = () => {
     navigate('/');
   };
 
-  if (loading) {
+  if (state.status.isLoading && isEdit && !initialData) {
     return (
       <div className="form-page fade-in">
         <div className="form-page__card">
@@ -69,7 +66,7 @@ const UserFormPage: React.FC = () => {
     );
   }
 
-  if (pageError) {
+  if (state.status.error && isEdit && !initialData) {
     return (
       <div className="form-page fade-in">
         <div className="form-page__card">
@@ -80,7 +77,7 @@ const UserFormPage: React.FC = () => {
               <line x1="9" y1="9" x2="15" y2="15" />
             </svg>
             <h3>Error Loading User</h3>
-            <p>{pageError}</p>
+            <p>{state.status.error}</p>
             <button className="btn btn--primary" onClick={() => navigate('/')}>
               Back to Users
             </button>
